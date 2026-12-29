@@ -13,8 +13,10 @@ with socket.socket() as sock:
 url = f"http://127.0.0.1:{port}"
 with tempfile.TemporaryDirectory() as tmp:
     key = Path(tmp) / "key"
+    # Docker smoke tests cover the default worker mode on Linux.
+    options = ["--preload-torch"] if sys.platform == "linux" else []
     process = subprocess.Popen([sys.executable, "-B", "server.py", "--port", str(port),
-                                "--key-file", str(key)])
+                                "--key-file", str(key), *options])
     try:
         for _ in range(300):
             if process.poll() is not None:

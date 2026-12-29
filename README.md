@@ -70,6 +70,12 @@ docker compose run --rm adapter --download mortal epsilon --check
 docker compose restart adapter
 ```
 
+## Faster model switching on Linux (source builds)
+
+If you often switch between Mortal, PXR or Epsilon, start the server with `--preload-torch`. For a Docker image built from this checkout, set `command: ["--preload-torch"]` under the Compose `adapter` service.
+
+This imports CPU PyTorch once in a dedicated fork server at startup. Each new worker shares the runtime and loads one model on demand. After five idle minutes the worker exits and the runtime stays resident. For Miai alone, use the default settings.
+
 ## Local plugins (source builds)
 
 Pass `--plugin my_backend` at startup to import a trusted Python module. Add its directory to `PYTHONPATH` and mount it read-only in Docker. Plugins execute Python code, so keep their directory separate from model files. Plugin mode skips the automatic default download.

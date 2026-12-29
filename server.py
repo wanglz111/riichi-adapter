@@ -23,6 +23,7 @@ from policies import LABELS, action_index, load_model
 
 MAX_BYTES = 512 * 1024
 IDLE_SECONDS = 300
+LOG_FORMAT = "%(asctime)s %(message)s"
 
 
 def parse_hand(body):
@@ -86,9 +87,10 @@ def infer(model, spec, seat, events):
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, address, key, models):
+    def __init__(self, address, key, models, worker_context=None):
         self.auth = ("Bearer " + key).encode()
         self.models = models
+        self.worker_context = worker_context or multiprocessing.get_context("spawn")
         self.sessions = {}
         self.sessions_lock = threading.Lock()
         self.worker = None
@@ -129,9 +131,7 @@ class Server(ThreadingHTTPServer):
             if self.model != model:
                 self.unload()
                 logging.info("Starting %s", model)
-                self.worker = ProcessPoolExecutor(
-                    max_workers=1, mp_context=multiprocessing.get_context("spawn")
-                )
+                self.worker = ProcessPoolExecutor(max_workers=1, mp_context=self.worker_context)
                 self.model = model
             response = self.worker.submit(infer, model, self.models[model], seat, events).result()
         except BrokenProcessPool:
@@ -254,10 +254,17 @@ class Handler(BaseHTTPRequestHandler):
         return {}
 
 
+def scan_models(folder):
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+    return discover(folder) if folder.is_dir() else {}
+
+
 def main():
     parser = argparse.ArgumentParser(description="Four-player MJAI adapter")
     parser.add_argument("--models", type=Path, default=Path("models"))
     parser.add_argument("--plugin", help="trusted Python module providing MODELS and load(name)")
+    parser.add_argument("--preload-torch", action="store_true",
+                        help="share the PyTorch runtime across fresh CPU workers on Linux")
     parser.add_argument("--default-model", help="model ID to use when a request omits the model")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", default="127.0.0.1")
@@ -266,7 +273,9 @@ def main():
     parser.add_argument("--download", choices=[*DOWNLOADS, "epsilon"], nargs="+", default=[],
                         help="install selected upstream weights before starting")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if args.preload_torch and sys.platform != "linux":
+        parser.error("--preload-torch requires Linux")
+    logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
     runtime = Path(__file__).resolve().parent / "runtime"
     if not runtime.is_dir():
         parser.error("missing native runtime; use the launcher or build_runtime.py")
@@ -278,11 +287,19 @@ def main():
     os.environ.setdefault("TORCH_FORCE_WEIGHTS_ONLY_LOAD", "1")
     if args.download or (not args.check and not args.plugin):
         install(args.models, args.download)
-    models = {}
-    if args.models.is_dir():
-        models = discover(args.models.absolute())
-    elif not args.plugin or args.models.exists():
+    if not args.models.is_dir() and (not args.plugin or args.models.exists()):
         parser.error("missing models directory")
+    context = None
+    if args.preload_torch:
+        # Keep only the CPU runtime in a dedicated, single-threaded fork server.
+        # Scan in a disposable child so the HTTP process never imports torch.
+        os.environ["OPENBLAS_NUM_THREADS"] = "1"
+        context = multiprocessing.get_context("forkserver")
+        context.set_forkserver_preload(["torch"])
+        with ProcessPoolExecutor(max_workers=1, mp_context=context) as scanner:
+            models = scanner.submit(scan_models, args.models.absolute()).result()
+    else:
+        models = scan_models(args.models.absolute())
     if args.plugin:
         register_plugin(models, args.plugin)
     if args.default_model is not None:
@@ -301,7 +318,7 @@ def main():
     if len(key) != 32 or not key.isascii() or not key.isalnum():
         parser.error("expected a 32-character ASCII alphanumeric API key")
     logging.info("Client key file: %s", args.key_file.absolute())
-    with Server((args.host, args.port), key, models) as server:
+    with Server((args.host, args.port), key, models, context) as server:
         logging.info("Serving %d models at %s", len(models), server.server_address)
         try:
             server.serve_forever()

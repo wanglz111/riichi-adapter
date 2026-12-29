@@ -75,6 +75,12 @@ docker compose run --rm adapter --download mortal epsilon --check
 docker compose restart adapter
 ```
 
+## 加快 Linux 上的模型切换（源码版）
+
+如果经常切换 Mortal、PXR 或 Epsilon，可以在启动时加上 `--preload-torch`。用当前源码构建 Docker 镜像时，在 Compose 的 `adapter` 服务下设置 `command: ["--preload-torch"]`。
+
+服务启动时会在一个独立进程中导入 CPU 版 PyTorch。每次切换模型时，新的推理进程复用已导入的运行库，按需加载一份权重。空闲五分钟后，推理进程退出，运行库继续驻留。只使用 Miai 时可保持默认设置。
+
 ## 本地插件（源码版）
 
 在启动时通过 `--plugin my_backend` 显式加载可信的 Python 模块。将模块所在目录放入 `PYTHONPATH`，使用 Docker 时可以只读挂载。插件会执行 Python 代码，请把模块和权重分目录存放。启用插件后，空模型目录会跳过默认下载。
