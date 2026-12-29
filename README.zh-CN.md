@@ -20,21 +20,28 @@
 
 ## Docker 部署
 
-在包含 `compose.yaml` 的项目目录执行以下命令。
+下载 [compose.yaml](https://raw.githubusercontent.com/wanglz111/riichi-adapter/main/compose.yaml) 到一个空目录，在该目录运行以下命令。已克隆仓库的用户可直接在项目根目录运行。
 
 ```sh
-docker compose up -d --build
-docker compose logs -f
+docker compose up -d
 ```
 
-Linux amd64 也可在 Releases 下载预构建镜像，放在项目目录并执行以下命令。
-
-```sh
-docker load -i riichi-adapter-docker-amd64.tar.gz
-docker compose up -d --no-build
-```
+Compose 会从 [GitHub Container Registry](https://github.com/wanglz111/riichi-adapter/pkgs/container/riichi-adapter) 匿名拉取 `ghcr.io/wanglz111/riichi-adapter:latest`，自动选择 Linux amd64 或 arm64 镜像。首次启动时，如果 `data/models/` 为空，服务会下载 Miai Mahjong by nanomena 四麻 C 版及许可证。用 `docker compose logs -f adapter` 查看进度，等[健康检查](http://127.0.0.1:8765/healthz)返回 `ok` 后即可连接客户端。
 
 密钥保存在 `data/api-key`，权重保存在 `data/models/`。密钥仅文件所有者可读写，Linux 上可能需要管理员权限。停止服务使用 `docker compose down`。默认仅本机可连接。局域网部署可把端口映射左侧的 `127.0.0.1` 改为服务器的局域网 IP，原生版可传入 `--host` 和 `--port`。接口使用明文 HTTP。
+
+### 升级或固定版本
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+GitHub Release 发布后，Actions 会构建两个架构的镜像，分别完成推理测试后推送同名版本标签。只有 GitHub 标为最新的正式版会更新 `latest`。如需固定版本，在 `compose.yaml` 同目录的 `.env` 文件中加入以下一行，再运行上述命令。
+
+```dotenv
+RIICHI_IMAGE=ghcr.io/wanglz111/riichi-adapter:v0.1.0
+```
 
 ## 连接客户端
 

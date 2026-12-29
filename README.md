@@ -13,21 +13,28 @@ One local CPU inference service for Akagi and MahjongCopilot. Choose a four-play
 
 ## Docker
 
-From a checkout with Docker Compose v2, build and start the service.
+Save [compose.yaml](https://raw.githubusercontent.com/wanglz111/riichi-adapter/main/compose.yaml) in an empty directory, or use the root of your checkout. Run this command there with Docker Compose v2.
 
 ```sh
-docker compose up -d --build
-docker compose logs -f
+docker compose up -d
 ```
 
-To use the prebuilt Linux amd64 image, load the Docker release asset and start without a build.
-
-```sh
-docker load -i riichi-adapter-docker-amd64.tar.gz
-docker compose up -d --no-build
-```
+Compose pulls `ghcr.io/wanglz111/riichi-adapter:latest` anonymously from [GHCR](https://github.com/wanglz111/riichi-adapter/pkgs/container/riichi-adapter) and selects the Linux amd64 or arm64 image for your host. On first startup with an empty `data/models/` directory, the service downloads Miai Mahjong by nanomena (4P C) and its license. Follow progress with `docker compose logs -f adapter`. Connect when the [health check](http://127.0.0.1:8765/healthz) returns `ok`.
 
 Compose publishes only on loopback and stores the key and models under `./data/`. Linux users may need elevated permissions to read the owner-only key. To publish to a trusted LAN, change the host IP on the left of the port mapping. Stop with `docker compose down`. For native installs use `--host` and `--port`. The protocol is plain HTTP.
+
+### Upgrade or pin a version
+
+```sh
+docker compose pull
+docker compose up -d
+```
+
+When a GitHub Release is published, Actions builds and tests both architectures before publishing the image under the release tag. Only the stable release marked latest on GitHub updates `latest`. To pin a version, add this line to `.env` next to `compose.yaml` and run the upgrade commands above.
+
+```dotenv
+RIICHI_IMAGE=ghcr.io/wanglz111/riichi-adapter:v0.1.0
+```
 
 ## Connect a client
 

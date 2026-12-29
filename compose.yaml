@@ -1,7 +1,6 @@
 services:
   adapter:
-    image: riichi-adapter:local
-    build: .
+    image: ${RIICHI_IMAGE:-ghcr.io/wanglz111/riichi-adapter:latest}
     ports:
       - "127.0.0.1:8765:8765"
     volumes:

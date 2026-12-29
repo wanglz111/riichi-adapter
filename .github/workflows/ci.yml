@@ -54,35 +54,3 @@ jobs:
           name: ${{ matrix.platform }}
           path: dist/*
           if-no-files-found: error
-
-  docker:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Build, start and verify the default model
-        run: |
-          docker compose build
-          docker compose up -d --wait --wait-timeout 300
-          docker compose exec -T adapter python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8765/healthz').status)"
-          sudo python3 tests/smoke.py --key-file data/api-key
-      - name: Test all backends and persistence
-        run: |
-          docker compose stop
-          docker compose run --rm adapter --download miai-h mortal pxr epsilon --check
-          docker compose up -d --wait --wait-timeout 180
-          sudo python3 tests/smoke.py --key-file data/api-key --all
-      - name: Export image
-        run: |
-          docker image save riichi-adapter:local | gzip -1 > riichi-adapter-docker-amd64.tar.gz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: docker-amd64
-          path: riichi-adapter-docker-amd64.tar.gz
-          compression-level: 0
-      - if: failure()
-        run: docker compose logs --tail=80
-      - if: always()
-        run: docker compose down
