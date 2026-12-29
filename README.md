@@ -70,6 +70,14 @@ docker compose run --rm adapter --download mortal epsilon --check
 docker compose restart adapter
 ```
 
+## Local plugins (source builds)
+
+Pass `--plugin my_backend` at startup to import a trusted Python module. Add its directory to `PYTHONPATH` and mount it read-only in Docker. Plugins execute Python code, so keep their directory separate from model files. Plugin mode skips the automatic default download.
+
+- Export `MODELS`, a dictionary mapping unique model IDs to descriptions.
+- Implement `load(model_id)` to load weights in the model worker and return a callable `react(seat, events)`. Return a pair of an MJAI action and a candidate list as in [policies.py](policies.py).
+- Use `--default-model ID` to select a model for requests that omit the ID.
+
 ## Build from source
 
 Install uv, Rust stable with Cargo, Git, a C++17 toolchain and the platform SDK. Run the launcher from the checkout. When `runtime/` is absent it builds pinned upstream sources with CMake and Cargo. Move an existing runtime aside to rebuild after a native dependency update. To test both HTTP protocols against every installed model run `.venv/bin/python tests/native.py` (Windows: `.venv\\Scripts\\python.exe tests/native.py`). CI exercises all five checkpoints on each platform.

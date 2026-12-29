@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from time import monotonic
 
-from catalog import discover
+from catalog import discover, register_plugin
 from weights import DOWNLOADS, install
 from mjapi import BadRequest, Session
 from policies import LABELS, action_index, load_model
@@ -257,6 +257,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description="Four-player MJAI adapter")
     parser.add_argument("--models", type=Path, default=Path("models"))
+    parser.add_argument("--plugin", help="trusted Python module providing MODELS and load(name)")
+    parser.add_argument("--default-model", help="model ID to use when a request omits the model")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--key-file", type=Path, default=Path("api-key"))
@@ -274,11 +276,19 @@ def main():
     os.environ["MIKIRI_LIB"] = str(runtime / library)
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("TORCH_FORCE_WEIGHTS_ONLY_LOAD", "1")
-    if args.download or not args.check:
+    if args.download or (not args.check and not args.plugin):
         install(args.models, args.download)
-    if not args.models.is_dir():
+    models = {}
+    if args.models.is_dir():
+        models = discover(args.models.absolute())
+    elif not args.plugin or args.models.exists():
         parser.error("missing models directory")
-    models = discover(args.models.absolute())
+    if args.plugin:
+        register_plugin(models, args.plugin)
+    if args.default_model is not None:
+        if args.default_model not in models:
+            parser.error(f"unknown default model: {args.default_model}")
+        models = {args.default_model: models[args.default_model], **models}
     if not models:
         parser.error("no supported models with installed runtimes")
     if args.check:

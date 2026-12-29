@@ -1,6 +1,7 @@
 """Identify local model families without executing checkpoint code."""
 from dataclasses import dataclass
 import hashlib
+from importlib import import_module
 from importlib.util import find_spec
 import json
 import logging
@@ -16,6 +17,25 @@ class Model:
     backend: str
     desc: str
 
+
+@dataclass(frozen=True)
+class PluginModel:
+    module: str
+    name: str
+    desc: str
+
+
+def register_plugin(models, module):
+    plugin = import_module(module)
+    entries = getattr(plugin, "MODELS", None)
+    if not isinstance(entries, dict) or not callable(getattr(plugin, "load", None)):
+        raise ValueError(f"{module} must provide MODELS and load(name)")
+    for name, desc in entries.items():
+        if not isinstance(name, str) or not name.strip() or not isinstance(desc, str):
+            raise ValueError(f"invalid model entry in {module}")
+        if name in models:
+            raise ValueError(f"duplicate model id: {name}")
+        models[name] = PluginModel(module, name, desc)
 
 
 def detect(path):

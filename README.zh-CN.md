@@ -75,6 +75,14 @@ docker compose run --rm adapter --download mortal epsilon --check
 docker compose restart adapter
 ```
 
+## 本地插件（源码版）
+
+在启动时通过 `--plugin my_backend` 显式加载可信的 Python 模块。将模块所在目录放入 `PYTHONPATH`，使用 Docker 时可以只读挂载。插件会执行 Python 代码，请把模块和权重分目录存放。启用插件后，空模型目录会跳过默认下载。
+
+- `MODELS` 是模型 ID 到描述字符串的字典，ID 需要与已有模型区分。
+- `load(model_id)` 在独立推理进程中按需加载模型，返回 `react(seat, events)`。该函数返回一对值，分别为 MJAI 动作和候选列表。候选格式见 [policies.py](policies.py)。
+- 传入 `--default-model 模型ID` 可以指定省略模型时使用的默认值。
+
 ## 从源码构建
 
 安装 uv、Git、Rust stable、Cargo、C++17 编译器及系统 SDK，在仓库根目录运行对应启动脚本。首次构建会编译原生运行库。升级原生依赖时，先将原 `runtime/` 移到其他位置再运行启动脚本。Linux 和 macOS 可以用 `.venv/bin/python tests/native.py` 验证两个接口，Windows 使用 `.venv\\Scripts\\python.exe tests/native.py`。

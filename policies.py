@@ -1,8 +1,10 @@
 """Four-player MJAI adapters. Import each runtime only in its model worker."""
-import json
-
 import ctypes
+from importlib import import_module
+import json
 import os
+
+from catalog import PluginModel
 
 TILES = [f'{n}{s}' for s in 'mps' for n in range(1, 10)] + list('ESWNPFC')
 INDEX = {t: i for i, t in enumerate(TILES)} | {'5mr': 34, '5pr': 35, '5sr': 36}
@@ -90,6 +92,8 @@ def mortal_engine(path):
 
 
 def load_model(model):
+    if isinstance(model, PluginModel):
+        return import_module(model.module).load(model.name)
     if model.backend == "pxr":
         import pxr_adapter
         return pxr_adapter.load(model.path)
